@@ -1,0 +1,1015 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TaskForge — AI Task Agent</title>
+  <style>
+    :root {
+      --bg: #0d1117;
+      --sidebar: #161b22;
+      --border: #30363d;
+      --text: #e6edf3;
+      --muted: #8b949e;
+      --accent: #58a6ff;
+      --green: #3fb950;
+      --yellow: #d29922;
+      --red: #f85149;
+      --purple: #bc8cff;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'SF Mono', 'Fira Code', 'Cascadia Code', monospace; background: var(--bg); color: var(--text); height: 100vh; overflow: hidden; display: flex; flex-direction: column; }
+
+    /* Header */
+    .header { height: 44px; background: var(--sidebar); border-bottom: 1px solid var(--border); display: flex; align-items: center; padding: 0 16px; gap: 12px; flex-shrink: 0; }
+    .header-icon { font-size: 18px; }
+    .header-title { font-size: 13px; font-weight: 600; color: var(--text); flex: 1; }
+    .header-status { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--muted); }
+    .status-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); animation: pulse 2s infinite; }
+    @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.4; } }
+
+    /* Layout */
+    .main { display: flex; flex: 1; overflow: hidden; }
+
+    /* Sidebar */
+    .sidebar { width: 220px; background: var(--sidebar); border-right: 1px solid var(--border); display: flex; flex-direction: column; overflow-y: auto; flex-shrink: 0; }
+    .sidebar-section { padding: 8px 0; border-bottom: 1px solid var(--border); }
+    .sidebar-label { font-size: 10px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); padding: 4px 12px; margin-bottom: 2px; }
+    .sidebar-item { display: flex; align-items: center; gap: 8px; padding: 6px 12px; cursor: pointer; font-size: 12px; color: var(--muted); transition: all 0.15s; border-left: 2px solid transparent; }
+    .sidebar-item:hover { background: rgba(255,255,255,0.04); color: var(--text); }
+    .sidebar-item.active { background: rgba(88,166,255,0.1); color: var(--accent); border-left-color: var(--accent); }
+    .sidebar-item .icon { font-size: 13px; }
+    .sidebar-item .count { margin-left: auto; background: var(--border); color: var(--muted); font-size: 10px; padding: 1px 5px; border-radius: 8px; }
+
+    /* Content */
+    .content { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+
+    /* Terminal */
+    .terminal-wrap { flex: 1; overflow: hidden; display: flex; flex-direction: column; }
+    .terminal-header { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: var(--sidebar); border-bottom: 1px solid var(--border); flex-shrink: 0; }
+    .terminal-dots { display: flex; gap: 5px; }
+    .dot { width: 11px; height: 11px; border-radius: 50%; }
+    .dot-r { background: #ff5f57; }
+    .dot-y { background: #febc2e; }
+    .dot-g { background: #28c840; }
+    .terminal-title { font-size: 11px; color: var(--muted); margin-left: 8px; }
+    .terminal { flex: 1; overflow-y: auto; padding: 12px 16px; display: flex; flex-direction: column; gap: 2px; }
+    .line { font-size: 12.5px; line-height: 1.6; white-space: pre-wrap; word-break: break-all; }
+    .prompt { color: var(--accent); }
+    .cmd { color: var(--text); }
+    .output { color: var(--muted); }
+    .output.success { color: var(--green); }
+    .output.error { color: var(--red); }
+    .output.info { color: var(--accent); }
+    .output.warning { color: var(--yellow); }
+    .output.ai { color: var(--purple); font-style: italic; }
+    .output.system { color: var(--yellow); font-size: 11px; }
+    .output.files { color: var(--green); }
+    .input-row { display: flex; align-items: center; gap: 8px; padding: 6px 16px; background: rgba(0,0,0,0.2); border-top: 1px solid var(--border); flex-shrink: 0; }
+    .input-prompt { color: var(--green); font-size: 12.5px; }
+    .input-field { flex: 1; background: transparent; border: none; outline: none; color: var(--text); font-family: inherit; font-size: 12.5px; }
+
+    /* Task Panel */
+    .panel { display: none; flex-direction: column; height: 100%; }
+    .panel.active { display: flex; }
+    .panel-header { padding: 12px 16px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; flex-shrink: 0; }
+    .panel-title { font-size: 13px; font-weight: 600; }
+    .panel-body { flex: 1; overflow-y: auto; padding: 12px 16px; }
+
+    /* Task List */
+    .task-item { background: var(--sidebar); border: 1px solid var(--border); border-radius: 6px; padding: 10px 12px; margin-bottom: 8px; cursor: pointer; transition: all 0.15s; }
+    .task-item:hover { border-color: var(--accent); }
+    .task-item.active { border-color: var(--accent); background: rgba(88,166,255,0.08); }
+    .task-title { font-size: 12px; font-weight: 600; margin-bottom: 4px; display: flex; align-items: center; gap: 6px; }
+    .task-status { font-size: 10px; padding: 1px 6px; border-radius: 4px; font-weight: 600; text-transform: uppercase; }
+    .status-pending { background: rgba(210,153,34,0.2); color: var(--yellow); }
+    .status-progress { background: rgba(88,166,255,0.2); color: var(--accent); }
+    .status-done { background: rgba(63,185,80,0.2); color: var(--green); }
+    .task-subtasks { font-size: 11px; color: var(--muted); margin-top: 4px; }
+    .task-tags { display: flex; gap: 4px; margin-top: 6px; flex-wrap: wrap; }
+    .tag { font-size: 10px; background: var(--border); color: var(--muted); padding: 1px 6px; border-radius: 4px; }
+    .tag.ai { background: rgba(188,140,255,0.15); color: var(--purple); }
+
+    /* Files */
+    .file-item { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 4px; cursor: pointer; font-size: 12px; }
+    .file-item:hover { background: rgba(255,255,255,0.04); }
+    .file-icon { font-size: 13px; }
+    .file-name { flex: 1; }
+    .file-size { color: var(--muted); font-size: 10px; }
+    .file-meta { color: var(--muted); font-size: 10px; }
+
+    /* AI Generate Button */
+    .ai-btn { background: linear-gradient(135deg, var(--purple), var(--accent)); border: none; color: white; padding: 8px 14px; border-radius: 6px; font-size: 11px; font-weight: 600; cursor: pointer; font-family: inherit; transition: all 0.2s; display: flex; align-items: center; gap: 6px; }
+    .ai-btn:hover { opacity: 0.9; transform: translateY(-1px); }
+    .ai-btn:active { transform: translateY(0); }
+
+    /* Stats */
+    .stats-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
+    .stat-card { background: var(--sidebar); border: 1px solid var(--border); border-radius: 6px; padding: 10px; text-align: center; }
+    .stat-num { font-size: 22px; font-weight: 700; color: var(--accent); }
+    .stat-num.green { color: var(--green); }
+    .stat-num.yellow { color: var(--yellow); }
+    .stat-label { font-size: 10px; color: var(--muted); text-transform: uppercase; margin-top: 2px; }
+
+    /* Modal */
+    .modal-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.6); z-index: 100; align-items: center; justify-content: center; }
+    .modal-overlay.show { display: flex; }
+    .modal { background: var(--sidebar); border: 1px solid var(--border); border-radius: 10px; width: 480px; max-height: 70vh; overflow: hidden; display: flex; flex-direction: column; }
+    .modal-header { padding: 14px 16px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
+    .modal-title { font-size: 13px; font-weight: 600; }
+    .modal-close { background: none; border: none; color: var(--muted); cursor: pointer; font-size: 16px; padding: 2px 6px; }
+    .modal-close:hover { color: var(--text); }
+    .modal-body { flex: 1; overflow-y: auto; padding: 14px 16px; }
+    .modal-footer { padding: 12px 16px; border-top: 1px solid var(--border); display: flex; justify-content: flex-end; gap: 8px; }
+    .btn { background: var(--border); color: var(--text); border: none; padding: 7px 14px; border-radius: 6px; font-size: 12px; cursor: pointer; font-family: inherit; }
+    .btn:hover { opacity: 0.85; }
+    .btn-primary { background: var(--accent); color: #000; font-weight: 600; }
+    .form-group { margin-bottom: 12px; }
+    .form-label { font-size: 11px; color: var(--muted); display: block; margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.05em; }
+    .form-input { width: 100%; background: var(--bg); border: 1px solid var(--border); color: var(--text); padding: 8px 10px; border-radius: 6px; font-family: inherit; font-size: 12px; outline: none; }
+    .form-input:focus { border-color: var(--accent); }
+    textarea.form-input { resize: vertical; min-height: 80px; }
+    .gen-msg { font-size: 12px; color: var(--muted); line-height: 1.5; margin-top: 6px; }
+
+    /* Loading spinner */
+    .spinner { display: inline-block; width: 12px; height: 12px; border: 2px solid var(--border); border-top-color: var(--purple); border-radius: 50%; animation: spin 0.7s linear infinite; margin-right: 6px; vertical-align: middle; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Resizer */
+    .resizer { width: 4px; cursor: col-resize; background: transparent; flex-shrink: 0; transition: background 0.15s; }
+    .resizer:hover { background: var(--accent); }
+
+    /* Scrollbar */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: var(--muted); }
+
+    /* Action bar */
+    .action-bar { padding: 8px 16px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 8px; flex-shrink: 0; background: var(--sidebar); }
+    .action-btn { background: none; border: 1px solid var(--border); color: var(--muted); padding: 4px 10px; border-radius: 5px; font-size: 11px; cursor: pointer; font-family: inherit; transition: all 0.15s; display: flex; align-items: center; gap: 4px; }
+    .action-btn:hover { border-color: var(--accent); color: var(--accent); }
+  </style>
+</head>
+<body>
+
+<!-- Header -->
+<div class="header">
+  <span class="header-icon">⚡</span>
+  <span class="header-title">TaskForge — AI Task Agent</span>
+  <div class="header-status">
+    <div class="status-dot"></div>
+    <span>Agent Active</span>
+  </div>
+</div>
+
+<div class="main">
+  <!-- Sidebar -->
+  <div class="sidebar">
+    <div class="sidebar-section">
+      <div class="sidebar-label">Navigation</div>
+      <div class="sidebar-item active" data-panel="terminal" onclick="showPanel('terminal', this)">
+        <span class="icon">▸</span> Terminal
+      </div>
+      <div class="sidebar-item" data-panel="tasks" onclick="showPanel('tasks', this)">
+        <span class="icon">☐</span> Tasks
+        <span class="count" id="taskCount">0</span>
+      </div>
+      <div class="sidebar-item" data-panel="files" onclick="showPanel('files', this)">
+        <span class="icon">📁</span> Files
+        <span class="count" id="fileCount">0</span>
+      </div>
+      <div class="sidebar-item" data-panel="stats" onclick="showPanel('stats', this)">
+        <span class="icon">◉</span> Stats
+      </div>
+    </div>
+    <div class="sidebar-section">
+      <div class="sidebar-label">Quick Actions</div>
+      <div class="sidebar-item" onclick="openNewTaskModal()">
+        <span class="icon">＋</span> New Task
+      </div>
+      <div class="sidebar-item" onclick="openNewFileModal()">
+        <span class="icon">＋</span> New File
+      </div>
+      <div class="sidebar-item" onclick="runAISuggest()">
+        <span class="icon">✨</span> AI Suggest
+      </div>
+    </div>
+    <div class="sidebar-section">
+      <div class="sidebar-label">File System</div>
+      <div class="sidebar-item" onclick="execute('ls -la')">
+        <span class="icon">~</span> home/
+      </div>
+      <div class="sidebar-item" onclick="execute('ls projects/')">
+        <span class="icon">▤</span> projects/
+      </div>
+      <div class="sidebar-item" onclick="execute('ls tasks/')">
+        <span class="icon">☑</span> tasks/
+      </div>
+    </div>
+  </div>
+
+  <!-- Panel: Terminal -->
+  <div class="panel active" id="panel-terminal">
+    <div class="terminal-wrap">
+      <div class="terminal-header">
+        <div class="terminal-dots"><div class="dot dot-r"></div><div class="dot dot-y"></div><div class="dot dot-g"></div></div>
+        <span class="terminal-title">taskforge — bash</span>
+      </div>
+      <div class="terminal" id="terminal"></div>
+      <div class="input-row">
+        <span class="input-prompt">taskforge@agent:~$</span>
+        <input class="input-field" id="cmdInput" type="text" placeholder="Type a command or 'help'..." autocomplete="off" autofocus onkeydown="handleKeydown(event)">
+      </div>
+    </div>
+  </div>
+
+  <!-- Panel: Tasks -->
+  <div class="panel" id="panel-tasks">
+    <div class="action-bar">
+      <button class="ai-btn" onclick="generateSubtasks()" style="margin-right:auto;">
+        ✨ AI Generate Subtasks
+      </button>
+      <button class="action-btn" onclick="openNewTaskModal()">＋ New Task</button>
+      <button class="action-btn" onclick="filterTasks('all')">All</button>
+      <button class="action-btn" onclick="filterTasks('pending')">Pending</button>
+      <button class="action-btn" onclick="filterTasks('done')">Done</button>
+    </div>
+    <div class="panel-body" id="taskList"></div>
+  </div>
+
+  <!-- Panel: Files -->
+  <div class="panel" id="panel-files">
+    <div class="action-bar">
+      <button class="action-btn" onclick="execute('ls -la')" style="margin-right:auto;">↻ Refresh</button>
+      <button class="action-btn" onclick="openNewFileModal()">＋ New File</button>
+      <button class="action-btn" onclick="execute('tree')">tree</button>
+    </div>
+    <div class="panel-body" id="fileList"></div>
+  </div>
+
+  <!-- Panel: Stats -->
+  <div class="panel" id="panel-stats">
+    <div class="panel-header">
+      <span class="panel-title">Agent Statistics</span>
+    </div>
+    <div class="panel-body">
+      <div class="stats-row">
+        <div class="stat-card">
+          <div class="stat-num" id="stat-tasks">0</div>
+          <div class="stat-label">Total Tasks</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-num green" id="stat-done">0</div>
+          <div class="stat-label">Completed</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-num yellow" id="stat-pending">0</div>
+          <div class="stat-label">In Progress</div>
+        </div>
+      </div>
+      <div class="stats-row">
+        <div class="stat-card">
+          <div class="stat-num" id="stat-files">0</div>
+          <div class="stat-label">Files</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-num" id="stat-cmds">0</div>
+          <div class="stat-label">Commands Run</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-num" id="stat-ups">0</div>
+          <div class="stat-label">Uptime (hrs)</div>
+        </div>
+      </div>
+      <div id="recentActivity"></div>
+    </div>
+  </div>
+</div>
+
+<!-- New Task Modal -->
+<div class="modal-overlay" id="newTaskModal">
+  <div class="modal">
+    <div class="modal-header">
+      <span class="modal-title">Create New Task</span>
+      <button class="modal-close" onclick="closeModal('newTaskModal')">×</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-group">
+        <label class="form-label">Task Name</label>
+        <input class="form-input" id="taskName" placeholder="e.g. Build user authentication">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Description</label>
+        <textarea class="form-input" id="taskDesc" placeholder="What needs to be done?"></textarea>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Priority</label>
+        <select class="form-input" id="taskPriority">
+          <option value="high">🔴 High</option>
+          <option value="medium" selected>🟡 Medium</option>
+          <option value="low">🟢 Low</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Tags (comma separated)</label>
+        <input class="form-input" id="taskTags" placeholder="e.g. frontend, urgent, API">
+      </div>
+      <p class="gen-msg" id="taskGenMsg"></p>
+    </div>
+    <div class="modal-footer">
+      <button class="btn" onclick="closeModal('newTaskModal')">Cancel</button>
+      <button class="btn btn-primary" onclick="createTask()">Create Task</button>
+    </div>
+  </div>
+</div>
+
+<!-- New File Modal -->
+<div class="modal-overlay" id="newFileModal">
+  <div class="modal">
+    <div class="modal-header">
+      <span class="modal-title">Create New File</span>
+      <button class="modal-close" onclick="closeModal('newFileModal')">×</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-group">
+        <label class="form-label">File Name</label>
+        <input class="form-input" id="fileName" placeholder="e.g. notes.txt, app.py, config.json">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Directory</label>
+        <select class="form-input" id="fileDir">
+          <option value="home">~/home</option>
+          <option value="projects">~/projects</option>
+          <option value="tasks">~/tasks</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Content</label>
+        <textarea class="form-input" id="fileContent" placeholder="File content..."></textarea>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn" onclick="closeModal('newFileModal')">Cancel</button>
+      <button class="btn btn-primary" onclick="createFile()">Create File</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ==================== STATE ====================
+let state = {
+  tasks: [],
+  files: {
+    home: [],
+    projects: [
+      { name: 'taskforge.md', size: '2.4 KB', modified: '2026-03-29', content: '# TaskForge\n\nAI Task Agent MVP built on March 29, 2026.\n\n## Features\n- Command terminal\n- Task management with AI subtasks\n- Simulated file system\n- Local storage persistence\n\n## Tech Stack\n- Pure HTML/CSS/JS\n- LocalStorage for persistence\n- Simulated CLI environment\n' },
+      { name: 'mvp-spec.md', size: '1.8 KB', modified: '2026-03-29', content: '# MVP Spec — TaskForge\n\nInspired by "My Computer" by Manus AI.\n\n## Core Value Prop\nBrowser-based AI task agent with local file simulation.\n\n## Features\n1. Terminal UI with CLI commands\n2. Task creation + AI subtask generation\n3. File system simulation\n4. Persistent storage (localStorage)\n5. Command history\n\n## Target Users\n- Developers who want AI-assisted task management\n- Power users who love terminal interfaces\n' },
+    ],
+    tasks: []
+  },
+  stats: { commandsRun: 0, startTime: Date.now() }
+};
+
+// Load from localStorage
+function loadState() {
+  try {
+    const saved = localStorage.getItem('taskforge_state');
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      state.tasks = parsed.tasks || state.tasks;
+      state.files = parsed.files || state.files;
+      state.stats.commandsRun = parsed.stats?.commandsRun || 0;
+    }
+  } catch(e) {}
+}
+
+function saveState() {
+  try {
+    localStorage.setItem('taskforge_state', JSON.stringify(state));
+  } catch(e) {}
+}
+
+// ==================== TERMINAL ====================
+let termHistory = [];
+let histIdx = -1;
+
+function print(text, cls = '') {
+  const t = document.getElementById('terminal');
+  const line = document.createElement('div');
+  line.className = 'line ' + cls;
+  line.innerHTML = text;
+  t.appendChild(line);
+  t.scrollTop = t.scrollHeight;
+}
+
+function printSystem(text) { print(text, 'output system'); }
+function printError(text) { print(text, 'output error'); }
+function printSuccess(text) { print(text, 'output success'); }
+function printInfo(text) { print(text, 'output info'); }
+function printAI(text) { print(text, 'output ai'); }
+function printFiles(text) { print(text, 'output files'); }
+
+function handleKeydown(e) {
+  const inp = document.getElementById('cmdInput');
+  if (e.key === 'Enter') {
+    const val = inp.value.trim();
+    if (!val) return;
+    termHistory.push(val);
+    histIdx = termHistory.length;
+    print('<span class="prompt">taskforge@agent:~$</span> <span class="cmd">' + escHtml(val) + '</span>');
+    inp.value = '';
+    executeCommand(val);
+  } else if (e.key === 'ArrowUp') {
+    e.preventDefault();
+    if (histIdx > 0) { histIdx--; inp.value = termHistory[histIdx]; }
+  } else if (e.key === 'ArrowDown') {
+    e.preventDefault();
+    if (histIdx < termHistory.length - 1) { histIdx++; inp.value = termHistory[histIdx]; }
+  }
+}
+
+function escHtml(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+function execute(cmd) {
+  document.getElementById('cmdInput').value = cmd;
+  document.getElementById('cmdInput').dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter'}));
+}
+
+// Simulated AI response
+const aiResponses = [
+  "I've analyzed your workspace. I found 3 high-priority tasks that need attention.",
+  "Based on your task history, I suggest breaking this into 5 actionable subtasks.",
+  "Your file system looks organized. I noticed 'projects/taskforge.md' was recently modified.",
+  "I've indexed 47 files across 3 directories. Ready to assist with any task.",
+  "I can see 2 tasks are overdue. Should I reschedule them?",
+  "I've prepared a development plan for this project. Want me to outline it?",
+  "Your TaskForge agent is running smoothly. Current load: minimal.",
+];
+
+// Commands
+const COMMANDS = {
+  help() {
+    printSystem('TaskForge Terminal — Available Commands:');
+    print('  help              — Show this help message');
+    print('  ls [dir]          — List directory contents');
+    print('  cd <dir>          — Change directory');
+    print('  pwd               — Print working directory');
+    print('  cat <file>        — Read file contents');
+    print('  touch <file>      — Create empty file');
+    print('  rm <file>         — Remove file');
+    print('  mkdir <dir>       — Create directory');
+    print('  tree              — Show directory tree');
+    print('  tasks             — List all tasks');
+    print('  newtask <name>    — Quick-create a task');
+    print('  ai <prompt>       — Ask the AI agent');
+    print('  suggest           — Get AI task suggestions');
+    print('  gen-subtasks      — Generate AI subtasks for active task');
+    print('  stats             — Show agent statistics');
+    print('  clear             — Clear terminal');
+    print('  echo <text>       — Print text');
+    print('  date              — Show current date/time');
+    print('  whoami            — Agent identity');
+    print('  uptime            — Agent uptime');
+    print('  neofetch          — System info (TaskForge style)');
+    print('');
+    printInfo('  Tip: Press ↑/↓ to navigate command history');
+  },
+
+  ls(args) {
+    const dir = args[0] || 'home';
+    const contents = state.files[dir] || [];
+    if (contents.length === 0) {
+      print(`  (empty directory: ~/ ${dir}/)`, 'output');
+      return;
+    }
+    print(`  total ${contents.length}`, 'output system');
+    contents.forEach(f => {
+      const icon = f.name.includes('.') ? '📄' : '📁';
+      const size = f.size || '-';
+      const mod = f.modified || '-';
+      printFiles(`  ${icon}  ${f.name.padEnd(24)} ${size.padStart(8)} ${mod}`);
+    });
+    print('');
+  },
+
+  cat(args) {
+    if (!args[0]) { printError('Usage: cat <file>'); return; }
+    const found = searchAllFiles(args[0]);
+    if (found) {
+      print('');
+      found.content.split('\n').forEach(l => print(escHtml(l), 'output'));
+      print('');
+    } else {
+      printError(`cat: ${args[0]}: No such file`);
+    }
+  },
+
+  touch(args) {
+    if (!args[0]) { printError('Usage: touch <file>'); return; }
+    const fname = args[0];
+    const dir = detectDir(fname);
+    if (state.files[dir].find(f => f.name === fname)) {
+      printSuccess(`  ${fname}: file already exists`);
+    } else {
+      state.files[dir].push({ name: fname, size: '0 B', modified: today(), content: '' });
+      saveState();
+      printSuccess(`  Created: ${fname}`);
+    }
+  },
+
+  rm(args) {
+    if (!args[0]) { printError('Usage: rm <file>'); return; }
+    const fname = args[0];
+    for (const dir in state.files) {
+      const idx = state.files[dir].findIndex(f => f.name === fname);
+      if (idx !== -1) {
+        state.files[dir].splice(idx, 1);
+        saveState();
+        printSuccess(`  Removed: ${fname}`);
+        return;
+      }
+    }
+    printError(`rm: ${fname}: No such file`);
+  },
+
+  mkdir(args) {
+    if (!args[0]) { printError('Usage: mkdir <dir>'); return; }
+    const d = args[0].replace('/','');
+    if (!state.files[d]) {
+      state.files[d] = [];
+      saveState();
+      printSuccess(`  Created directory: ${d}/`);
+    } else {
+      printInfo(`  Directory already exists: ${d}/`);
+    }
+  },
+
+  cd(args) {
+    const target = args[0] || 'home';
+    if (target === '..') { printInfo('  ~/: home directory'); return; }
+    if (state.files[target] !== undefined) {
+      printInfo(`  Changed directory to ~/ ${target}/`);
+    } else {
+      printError(`cd: ${target}: No such directory`);
+    }
+  },
+
+  pwd() { print('  /home/taskforge', 'output'); },
+  date() { print('  ' + new Date().toString(), 'output'); },
+
+  whoami() {
+    printAI('  I am TaskForge — your personal AI Task Agent.');
+    printAI('  I live in your browser and help you manage tasks, files, and workflows.');
+    printAI('  Built on March 29, 2026, inspired by "My Computer" by Manus AI.');
+  },
+
+  uptime() {
+    const ms = Date.now() - state.stats.startTime;
+    const hrs = (ms / 3600000).toFixed(1);
+    const mins = (ms / 60000).toFixed(0);
+    print(`  Agent uptime: ${hrs} hours (${mins} minutes)`, 'output info');
+  },
+
+  neofetch() {
+    print('');
+    print('  ██████╗ ███████╗███████╗██╗  ██╗', 'output accent');
+    print('  ██╔══██╗██╔════╝██╔════╝╚██╗██╔╝', 'output accent');
+    print('  ██║  ██║█████╗  █████╗   ╚███╔╝', 'output accent');
+    print('  ██║  ██║██╔══╝  ██╔══╝   ██╔██╗', 'output accent');
+    print('  ██████╔╝███████╗███████╗██╔╝ ██╗', 'output accent');
+    print('  ╚═════╝ ╚══════╝╚══════╝╚═╝  ╚═╝', 'output accent');
+    print('');
+    print('  ⚡ TaskForge AI Task Agent', 'output info');
+    print('  ------------------', 'output');
+    print(`  OS: TaskForge/1.0 (Browser)`, 'output');
+    print(`  Host: ${navigator.userAgent.split(' ')[0]}`, 'output');
+    print(`  Shell: taskforge-sh`, 'output');
+    print(`  Tasks: ${state.tasks.length} total`, 'output');
+    print(`  Files: ${countFiles()} total`, 'output');
+    print(`  Commands Run: ${state.stats.commandsRun}`, 'output');
+    const ms = Date.now() - state.stats.startTime;
+    print(`  Uptime: ${(ms/3600000).toFixed(1)} hours`, 'output');
+    print('');
+    print('  💜 Inspired by Manus AI "My Computer"', 'output warning');
+    print('');
+  },
+
+  tree() {
+    print('  .', 'output');
+    print('  ├── home/', 'output');
+    state.files.home.forEach(f => print(`  │   ├── ${f.name}`, 'output'));
+    print('  ├── projects/', 'output');
+    state.files.projects.forEach(f => print(`  │   ├── ${f.name}`, 'output'));
+    print('  └── tasks/', 'output');
+    state.files.tasks.forEach(f => print(`      ├── ${f.name}`, 'output'));
+    print('');
+  },
+
+  tasks() {
+    if (state.tasks.length === 0) {
+      printInfo('  No tasks yet. Use "newtask <name>" or the Tasks panel.');
+      return;
+    }
+    printSystem('  Your Tasks:');
+    state.tasks.forEach((t, i) => {
+      const icon = t.status === 'done' ? '☑' : t.status === 'progress' ? '◐' : '☐';
+      const status = `[${t.status.toUpperCase().padEnd(8)}]`;
+      print(`  ${icon}  ${status}  ${t.name}`, t.status === 'done' ? 'output success' : 'output');
+      if (t.subtasks && t.subtasks.length) {
+        t.subtasks.forEach(s => {
+          const done = s.done ? '☑' : '☐';
+          print(`      ${done}  ${s.name}`, s.done ? 'output success' : 'output muted');
+        });
+      }
+    });
+    print('');
+  },
+
+  async ai(args) {
+    if (!args.length) { printError('Usage: ai <question>'); return; }
+    const prompt = args.join(' ');
+    print(`  🤔 Thinking about: "${prompt}"...`, 'output warning');
+    await delay(600 + Math.random() * 800);
+    const resp = getSmartResponse(prompt);
+    printAI('  ' + resp);
+  },
+
+  suggest() {
+    print('');
+    printAI('  Based on your workspace, here are my suggestions:');
+    print('');
+    const suggestions = [
+      '1. Create a README.md for the TaskForge project',
+      '2. Break down "Build MVP" into subtasks with AI',
+      '3. Review completed tasks and archive done items',
+      '4. Set up a daily standup reminder (9:00 AM)',
+      '5. Export tasks as JSON for backup',
+    ];
+    suggestions.forEach(s => print(`  → ${s}`, 'output'));
+    print('');
+  },
+
+  async genSubtasks(args) {
+    const name = args.join(' ') || (state.tasks.find(t => t.status !== 'done')?.name || 'current task');
+    print(`  ✨ Generating subtasks for: "${name}"...`, 'output warning');
+    await delay(1000 + Math.random() * 500);
+    const subtasks = generateSmartSubtasks(name);
+    const parent = state.tasks.find(t => t.name === name) || state.tasks[0];
+    if (parent) {
+      parent.subtasks = subtasks;
+      saveState();
+    }
+    printSuccess('  Generated subtasks:');
+    subtasks.forEach((s, i) => print(`    ${i+1}. ${s}`, 'output'));
+    print('');
+    printInfo('  Use "tasks" to see all subtasks');
+  },
+
+  async suggestTask() {
+    printSystem('  Running AI task analysis...');
+    await delay(1200);
+    const ideas = [
+      'Build a REST API endpoint for task management',
+      'Implement file search with fuzzy matching',
+      'Add drag-and-drop task reordering',
+      'Create an export/import function for tasks',
+      'Build a dark mode / light mode toggle',
+    ];
+    printAI('  I recommend starting with:');
+    printSuccess(`  → "${ideas[Math.floor(Math.random() * ideas.length)]}"`);
+    print('');
+  },
+
+  stats() {
+    printSystem('  TaskForge Agent Statistics:');
+    print(`  Tasks: ${state.tasks.length} total, ${state.tasks.filter(t=>t.status==='done').length} done`);
+    print(`  Files: ${countFiles()} total`);
+    print(`  Commands run: ${state.stats.commandsRun}`);
+    const ms = Date.now() - state.stats.startTime;
+    print(`  Uptime: ${(ms/3600000).toFixed(1)} hours`);
+    print('');
+  },
+
+  clear() {
+    document.getElementById('terminal').innerHTML = '';
+    printSystem('  Terminal cleared. TaskForge ready. Type "help" for commands.');
+    print('');
+  },
+
+  echo(args) {
+    print('  ' + args.join(' '), 'output');
+  },
+
+  newtask(args) {
+    if (!args.length) { printError('Usage: newtask <name>'); return; }
+    const name = args.join(' ');
+    state.tasks.push({ name, status: 'pending', priority: 'medium', subtasks: [], created: today(), tags: [] });
+    saveState();
+    refreshUI();
+    printSuccess(`  Task created: "${name}"`);
+  },
+
+  async completetask(args) {
+    const idx = parseInt(args[0]) - 1;
+    if (isNaN(idx) || !state.tasks[idx]) { printError('Invalid task number'); return; }
+    state.tasks[idx].status = 'done';
+    saveState();
+    await delay(300);
+    printSuccess(`  ✓ Task "${state.tasks[idx].name}" marked as complete!`);
+    refreshUI();
+  },
+};
+
+function getSmartResponse(prompt) {
+  const p = prompt.toLowerCase();
+  if (p.includes('task') && p.includes('how')) return 'I can help you manage tasks. Try "tasks" to see all, or "newtask <name>" to create one.';
+  if (p.includes('file')) return 'I maintain a simulated file system with ~/home, ~/projects, and ~/tasks directories. Use "ls <dir>" to explore.';
+  if (p.includes('status') || p.includes('how are you')) return 'I\'m running optimally! All systems nominal. Currently tracking ' + state.tasks.length + ' tasks.';
+  if (p.includes('subtask') || p.includes('break down')) return 'I can generate subtasks for any task. Select a task in the Tasks panel and click "AI Generate Subtasks".';
+  if (p.includes('project') || p.includes('build')) return 'I see you\'re in build mode! Check ~/projects/ for existing work. Use "tree" to see the full structure.';
+  return aiResponses[Math.floor(Math.random() * aiResponses.length)];
+}
+
+function generateSmartSubtasks(taskName) {
+  const base = taskName.toLowerCase();
+  const templates = {
+    build: ['Define core features', 'Set up project structure', 'Implement MVP', 'Add persistence layer', 'Test and polish'],
+    design: ['Research best practices', 'Create wireframes', 'Design mockups', 'Get feedback', 'Finalize design'],
+    write: ['Outline content structure', 'Draft first version', 'Add examples', 'Edit and refine', 'Final review'],
+    research: ['Define research questions', 'Gather initial sources', 'Analyze findings', 'Summarize insights', 'Document conclusions'],
+    default: ['Define objectives', 'Gather requirements', 'Execute plan', 'Review results', 'Iterate and improve']
+  };
+  const key = Object.keys(templates).find(k => base.includes(k)) || 'default';
+  return templates[key].map(s => ({ name: s, done: false }));
+}
+
+function searchAllFiles(name) {
+  for (const dir in state.files) {
+    const found = state.files[dir].find(f => f.name === name);
+    if (found) return found;
+  }
+  return null;
+}
+
+function detectDir(fname) {
+  if (fname.startsWith('projects/') || fname.startsWith('tasks/') || fname.startsWith('home/')) {
+    return fname.split('/')[0];
+  }
+  return 'home';
+}
+
+function countFiles() {
+  return Object.values(state.files).reduce((a, arr) => a + arr.length, 0);
+}
+
+function today() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+}
+
+function delay(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+function executeCommand(raw) {
+  state.stats.commandsRun++;
+  saveState();
+  const parts = raw.trim().split(/\s+/);
+  const cmd = parts[0].toLowerCase();
+  const args = parts.slice(1);
+
+  if (COMMANDS[cmd]) {
+    const result = COMMANDS[cmd](args);
+    if (result instanceof Promise) {
+      result.catch(e => printError('  Error: ' + e.message));
+    }
+  } else if (['cd','cat','ls','mkdir','rm','touch','newtask','ai','gen-subtasks','completetask'].includes(cmd.split('-')[0])) {
+    printError(`  Command not found: ${cmd}. Type "help" for available commands.`);
+  } else {
+    printError(`  Command not found: ${cmd}. Type "help" for available commands.`);
+  }
+}
+
+// ==================== TASKS ====================
+function renderTaskList(filter = 'all') {
+  const el = document.getElementById('taskList');
+  const filtered = filter === 'all' ? state.tasks : state.tasks.filter(t => t.status === filter);
+  if (filtered.length === 0) {
+    el.innerHTML = '<p style="color:var(--muted);font-size:12px;text-align:center;margin-top:40px;">No tasks yet. Create one!</p>';
+    return;
+  }
+  el.innerHTML = filtered.map((t, i) => {
+    const subtaskCount = t.subtasks?.length || 0;
+    const doneCount = t.subtasks?.filter(s => s.done).length || 0;
+    const tags = (t.tags || []).map(tag => `<span class="tag">${escHtml(tag)}</span>`).join('');
+    return `
+      <div class="task-item ${t.status}" onclick="toggleTaskDetail(${state.tasks.indexOf(t)})">
+        <div class="task-title">
+          ${t.status === 'done' ? '☑' : t.status === 'progress' ? '◐' : '☐'}
+          ${escHtml(t.name)}
+          <span class="task-status status-${t.status}">${t.status}</span>
+        </div>
+        ${t.description ? `<div style="font-size:11px;color:var(--muted);margin:4px 0 4px 18px;">${escHtml(t.description)}</div>` : ''}
+        ${subtaskCount > 0 ? `<div class="task-subtasks">${doneCount}/${subtaskCount} subtasks</div>` : ''}
+        ${tags ? `<div class="task-tags">${tags}</div>` : ''}
+        <div style="display:flex;gap:6px;margin-top:8px;">
+          ${t.status !== 'done' ? `<button class="action-btn" onclick="event.stopPropagation();setTaskStatus(${state.tasks.indexOf(t)},'progress')">▶ Start</button>` : ''}
+          ${t.status !== 'done' ? `<button class="action-btn" onclick="event.stopPropagation();setTaskStatus(${state.tasks.indexOf(t)},'done')">✓ Done</button>` : ''}
+          ${t.status === 'done' ? `<button class="action-btn" onclick="event.stopPropagation();setTaskStatus(${state.tasks.indexOf(t)},'pending')">↺ Reopen</button>` : ''}
+          <button class="action-btn" onclick="event.stopPropagation();deleteTask(${state.tasks.indexOf(t)})" style="color:var(--red);">✕</button>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function createTask() {
+  const name = document.getElementById('taskName').value.trim();
+  const desc = document.getElementById('taskDesc').value.trim();
+  const priority = document.getElementById('taskPriority').value;
+  const tagsRaw = document.getElementById('taskTags').value.trim();
+  const tags = tagsRaw ? tagsRaw.split(',').map(t => t.trim()) : [];
+  if (!name) { document.getElementById('taskGenMsg').textContent = '⚠ Please enter a task name.'; return; }
+  state.tasks.push({ name, description: desc, status: 'pending', priority, subtasks: [], created: today(), tags });
+  saveState();
+  closeModal('newTaskModal');
+  refreshUI();
+  document.getElementById('taskName').value = '';
+  document.getElementById('taskDesc').value = '';
+  document.getElementById('taskTags').value = '';
+  printSuccess(`  Task created: "${name}"`);
+}
+
+function setTaskStatus(idx, status) {
+  state.tasks[idx].status = status;
+  saveState();
+  refreshUI();
+}
+
+function deleteTask(idx) {
+  const name = state.tasks[idx].name;
+  state.tasks.splice(idx, 1);
+  saveState();
+  refreshUI();
+  printInfo(`  Deleted task: "${name}"`);
+}
+
+function filterTasks(f) { renderTaskList(f); }
+
+async function generateSubtasks() {
+  const activeTask = state.tasks.find(t => t.status !== 'done') || state.tasks[0];
+  if (!activeTask) {
+    printError('  No active task found. Create a task first.');
+    return;
+  }
+  const btn = document.querySelector('.ai-btn');
+  btn.innerHTML = '<span class="spinner"></span>Generating...';
+  btn.disabled = true;
+  print(`  ✨ AI generating subtasks for "${activeTask.name}"...`, 'output warning');
+  await delay(1500 + Math.random() * 1000);
+  activeTask.subtasks = generateSmartSubtasks(activeTask.name);
+  saveState();
+  btn.innerHTML = '✨ AI Generate Subtasks';
+  btn.disabled = false;
+  printSuccess('  Subtasks generated:');
+  activeTask.subtasks.forEach((s, i) => print(`    ${i+1}. ${s.name}`, 'output'));
+  refreshUI();
+}
+
+function runAISuggest() {
+  execute('ai suggest');
+}
+
+// ==================== FILES ====================
+function renderFileList() {
+  const el = document.getElementById('fileList');
+  let html = '';
+  for (const [dir, files] of Object.entries(state.files)) {
+    if (files.length === 0) continue;
+    html += `<div style="margin-bottom:16px;">`;
+    html += `<div style="font-size:11px;color:var(--accent);margin-bottom:6px;text-transform:uppercase;letter-spacing:0.05em;">📂 ~/ ${dir}/</div>`;
+    files.forEach(f => {
+      html += `<div class="file-item" onclick="viewFile('${escHtml(f.name)}','${dir}')">
+        <span class="file-icon">📄</span>
+        <span class="file-name">${escHtml(f.name)}</span>
+        <span class="file-size">${f.size}</span>
+        <span class="file-meta">${f.modified}</span>
+      </div>`;
+    });
+    html += `</div>`;
+  }
+  if (!html) html = '<p style="color:var(--muted);font-size:12px;text-align:center;margin-top:40px;">No files yet. Create one!</p>';
+  el.innerHTML = html;
+}
+
+function viewFile(name, dir) {
+  const file = state.files[dir]?.find(f => f.name === name);
+  if (!file) { printError(`  File not found: ${name}`); return; }
+  showPanel('terminal');
+  print(`  --- ${file.name} (${file.size}) ---`, 'output system');
+  if (file.content) {
+    file.content.split('\n').forEach(l => print(escHtml(l), 'output'));
+  } else {
+    print('  (empty file)', 'output muted');
+  }
+  print(`  --- end of file ---`, 'output system');
+}
+
+function createFile() {
+  const name = document.getElementById('fileName').value.trim();
+  const dir = document.getElementById('fileDir').value;
+  const content = document.getElementById('fileContent').value;
+  if (!name) return;
+  if (state.files[dir].find(f => f.name === name)) {
+    closeModal('newFileModal');
+    printInfo(`  File already exists: ${name}`);
+    return;
+  }
+  const size = content ? `${Math.round(content.length / 102.4) / 100} KB` : '0 B';
+  state.files[dir].push({ name, size, modified: today(), content });
+  saveState();
+  closeModal('newFileModal');
+  refreshUI();
+  printSuccess(`  Created: ~/ ${dir}/ ${name}`);
+  document.getElementById('fileName').value = '';
+  document.getElementById('fileContent').value = '';
+}
+
+// ==================== UI ====================
+function showPanel(name, el) {
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  document.getElementById('panel-' + name).classList.add('active');
+  document.querySelectorAll('.sidebar-item').forEach(i => i.classList.remove('active'));
+  if (el) el.classList.add('active');
+  if (name === 'tasks') renderTaskList();
+  if (name === 'files') renderFileList();
+  if (name === 'stats') renderStats();
+}
+
+function openNewTaskModal() {
+  document.getElementById('newTaskModal').classList.add('show');
+  document.getElementById('taskName').focus();
+}
+
+function openNewFileModal() {
+  document.getElementById('newFileModal').classList.add('show');
+  document.getElementById('fileName').focus();
+}
+
+function closeModal(id) {
+  document.getElementById(id).classList.remove('show');
+}
+
+function refreshUI() {
+  document.getElementById('taskCount').textContent = state.tasks.length;
+  document.getElementById('fileCount').textContent = countFiles();
+  renderTaskList();
+  renderFileList();
+  renderStats();
+}
+
+function renderStats() {
+  const done = state.tasks.filter(t => t.status === 'done').length;
+  const pending = state.tasks.filter(t => t.status === 'progress').length;
+  document.getElementById('stat-tasks').textContent = state.tasks.length;
+  document.getElementById('stat-done').textContent = done;
+  document.getElementById('stat-pending').textContent = pending;
+  document.getElementById('stat-files').textContent = countFiles();
+  document.getElementById('stat-cmds').textContent = state.stats.commandsRun;
+  const hrs = ((Date.now() - state.stats.startTime) / 3600000).toFixed(0);
+  document.getElementById('stat-ups').textContent = hrs;
+
+  // Recent activity
+  const recent = document.getElementById('recentActivity');
+  const lastTasks = state.tasks.slice(-3).reverse();
+  recent.innerHTML = '<div style="font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:0.05em;margin-bottom:8px;">Recent Tasks</div>' +
+    lastTasks.map(t => `<div style="font-size:12px;margin-bottom:4px;${t.status==='done'?'color:var(--green)':''}">${t.status==='done'?'✓':'☐'} ${escHtml(t.name)}</div>`).join('');
+}
+
+// Close modal on backdrop click
+document.querySelectorAll('.modal-overlay').forEach(overlay => {
+  overlay.addEventListener('click', e => {
+    if (e.target === overlay) overlay.classList.remove('show');
+  });
+});
+
+// ==================== INIT ====================
+loadState();
+printSystem('  ═══════════════════════════════════════════════════');
+print('  ⚡ TaskForge AI Task Agent', 'output info');
+print('  Inspired by "My Computer" by Manus AI — March 2026', 'output muted');
+printSystem('  ═══════════════════════════════════════════════════');
+print('');
+printInfo('  Welcome! I\'m your AI task agent, running locally in your browser.');
+printInfo('  Type "help" for commands, or "ai suggest" for suggestions.');
+print('');
+printSystem('  Quick start:');
+print('  → "newtask Build something" — create a task');
+print('  → "ls projects/" — see existing projects');
+print('  → "ai what should I work on?" — get AI advice');
+print('');
+refreshUI();
+</script>
+</body>
+</html>
